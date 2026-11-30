@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyAdminSession } from '@/lib/auth';
 
+export const dynamic = 'force-dynamic';
+
 /**
  * GET /api/settings (PUBLIC SHOPPING)
  */
@@ -11,11 +13,19 @@ export async function GET(request: Request) {
 
   if (!key) return NextResponse.json({ error: 'Key required' }, { status: 400 });
 
-  const setting = await prisma.setting.findUnique({
-    where: { key },
-  });
+  try {
+    const setting = await prisma.setting.findUnique({
+      where: { key },
+    });
 
-  return NextResponse.json(setting || { key, value: '' });
+    return NextResponse.json(setting || { key, value: '' }, {
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  } catch {
+    return NextResponse.json({ key, value: '' }, {
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
 }
 
 /**
@@ -29,13 +39,18 @@ export async function POST(request: Request) {
 
   try {
     const { key, value } = await request.json();
+    if (typeof key !== 'string' || !key.trim()) {
+      return NextResponse.json({ error: 'Valid setting key required' }, { status: 400 });
+    }
+    const normalizedValue = value === undefined || value === null ? '' : String(value);
+
     const setting = await prisma.setting.upsert({
-      where: { key },
-      update: { value },
-      create: { key, value },
+      where: { key: key.trim() },
+      update: { value: normalizedValue },
+      create: { key: key.trim(), value: normalizedValue },
     });
     return NextResponse.json(setting);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Failed to update setting' }, { status: 500 });
   }
 }

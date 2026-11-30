@@ -86,6 +86,8 @@ export default function AdminPage() {
   const [isUploadingSlide, setIsUploadingSlide] = useState(false);
   const [heroDelay, setHeroDelay] = useState<number>(5000);
   const [heroVideoEnabled, setHeroVideoEnabled] = useState<boolean>(true);
+  const [homeDecorNewBadgeEnabled, setHomeDecorNewBadgeEnabled] = useState<boolean>(true);
+  const [isUpdatingHomeDecorBadge, setIsUpdatingHomeDecorBadge] = useState<boolean>(false);
   const [productSearch, setProductSearch] = useState('');
   const [adminCategoryFilter, setAdminCategoryFilter] = useState('ALL');
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -126,6 +128,7 @@ export default function AdminPage() {
     fetchHeroSlides();
     fetchHeroDelay();
     fetchHeroVideoStatus();
+    fetchHomeDecorNewBadgeStatus();
     fetchReviews();
   };
 
@@ -160,6 +163,20 @@ export default function AdminPage() {
       if (data && data.value) setHeroVideoEnabled(data.value === 'true');
     } catch (e) {
       console.error("Hero video status fetch failed", e);
+    }
+  };
+
+  const fetchHomeDecorNewBadgeStatus = async () => {
+    try {
+      const res = await fetch('/api/settings?key=homeDecorNewBadgeEnabled', { cache: 'no-store' });
+      const data = await res.json();
+      if (data && (data.value === 'true' || data.value === 'false')) {
+        setHomeDecorNewBadgeEnabled(data.value === 'true');
+      } else {
+        setHomeDecorNewBadgeEnabled(true);
+      }
+    } catch (e) {
+      console.error("Home Decor badge status fetch failed", e);
     }
   };
 
@@ -449,6 +466,32 @@ export default function AdminPage() {
       });
     } catch (e) {
       console.error("Video toggle sync failed", e);
+    }
+  };
+
+  const handleHomeDecorNewBadgeToggle = async (enabled: boolean) => {
+    const previous = homeDecorNewBadgeEnabled;
+    setHomeDecorNewBadgeEnabled(enabled);
+    setIsUpdatingHomeDecorBadge(true);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'homeDecorNewBadgeEnabled', value: enabled.toString() })
+      });
+      if (res.ok) {
+        showToast('success', `Home Decor "NEW" badge turned ${enabled ? 'ON' : 'OFF'}.`);
+      } else {
+        setHomeDecorNewBadgeEnabled(previous);
+        const err = await res.json().catch(() => ({}));
+        showToast('error', err.error || 'Failed to update Home Decor badge setting.');
+      }
+    } catch (e) {
+      setHomeDecorNewBadgeEnabled(previous);
+      console.error("Home Decor badge toggle sync failed", e);
+      showToast('error', 'Network error updating Home Decor badge setting.');
+    } finally {
+      setIsUpdatingHomeDecorBadge(false);
     }
   };
 
@@ -1085,6 +1128,51 @@ export default function AdminPage() {
                                 <button onClick={() => handleVideoToggle(true)} className={`px-6 md:px-10 py-3 md:py-4 rounded-2xl text-[8px] md:text-[10px] font-black tracking-[0.2em] transition-all ${heroVideoEnabled ? 'bg-indigo-600 text-white shadow-lg' : 'text-gray-400'}`}>ENABLE</button>
                                 <button onClick={() => handleVideoToggle(false)} className={`px-6 md:px-10 py-3 md:py-4 rounded-2xl text-[8px] md:text-[10px] font-black tracking-[0.2em] transition-all ${!heroVideoEnabled ? 'bg-red-600 text-white shadow-lg' : 'text-gray-400'}`}>BLOCK</button>
                             </div>
+                        </div>
+                      </div>
+                   </div>
+
+                   <div className="bg-gray-50 dark:bg-white/[0.02] p-6 md:p-16 rounded-[2.5rem] md:rounded-[4.5rem] border border-gray-100 dark:border-white/5">
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                        <div className="space-y-4 max-w-xl">
+                           <div className="flex items-center gap-4 text-indigo-500">
+                              <span className="w-12 h-[1px] bg-indigo-500" />
+                              <span className="text-[10px] font-black tracking-[0.5em] uppercase">SHOP CATEGORIES</span>
+                           </div>
+                           <div className="flex flex-wrap items-center gap-4">
+                              <h4 className="text-3xl font-black text-gray-900 dark:text-white">Home Decor Badge</h4>
+                              {homeDecorNewBadgeEnabled && (
+                                <span className="px-3 py-1 rounded-full bg-gradient-to-r from-[#d4af37] via-[#f5e396] to-[#b38728] text-black text-[10px] font-black tracking-[0.2em] uppercase shadow-md">
+                                  NEW
+                                </span>
+                              )}
+                           </div>
+                           <p className="text-lg text-gray-500 font-medium leading-relaxed">
+                              Toggle the &ldquo;NEW&rdquo; badge on the Home Decor category in the Shop Categories gallery.
+                           </p>
+                        </div>
+
+                        <div className="flex items-center gap-5 shrink-0">
+                           <span className={`text-[11px] font-black tracking-[0.25em] uppercase ${homeDecorNewBadgeEnabled ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400'}`}>
+                              {homeDecorNewBadgeEnabled ? 'ON' : 'OFF'}
+                           </span>
+                           <button
+                             type="button"
+                             role="switch"
+                             aria-checked={homeDecorNewBadgeEnabled}
+                             aria-label="Toggle Home Decor NEW badge"
+                             disabled={isUpdatingHomeDecorBadge}
+                             onClick={() => handleHomeDecorNewBadgeToggle(!homeDecorNewBadgeEnabled)}
+                             className={`relative inline-flex h-10 w-20 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 ${
+                               homeDecorNewBadgeEnabled ? 'bg-indigo-600 shadow-[0_10px_25px_rgba(79,70,229,0.4)]' : 'bg-gray-300 dark:bg-white/15'
+                             }`}
+                           >
+                              <span
+                                className={`pointer-events-none inline-block h-8 w-8 transform rounded-full bg-white shadow-lg ring-0 transition-transform duration-300 ${
+                                  homeDecorNewBadgeEnabled ? 'translate-x-10' : 'translate-x-1'
+                                }`}
+                              />
+                           </button>
                         </div>
                       </div>
                    </div>

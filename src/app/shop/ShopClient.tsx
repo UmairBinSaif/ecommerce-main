@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import { Cinzel } from 'next/font/google';
 import { ProductCard } from '@/components';
@@ -112,10 +112,12 @@ function matchesCategory(productCategory: string, selectedId: string): boolean {
 function CategoryCircleCard({
   cat,
   isSelected,
+  showNewBadge = false,
   onClick,
 }: {
   cat: CategoryDefinition;
   isSelected: boolean;
+  showNewBadge?: boolean;
   onClick: () => void;
 }) {
   const [imgSrc, setImgSrc] = useState(cat.primaryImage);
@@ -126,7 +128,7 @@ function CategoryCircleCard({
       type="button"
       className="flex flex-col items-center gap-3 shrink-0 group focus:outline-none cursor-pointer snap-center"
       aria-pressed={isSelected}
-      aria-label={`Filter by ${cat.name}`}
+      aria-label={`Filter by ${cat.name}${showNewBadge ? ' (New)' : ''}`}
     >
       <div
         className={`relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-full p-[3px] transition-all duration-500 ${
@@ -135,6 +137,13 @@ function CategoryCircleCard({
             : 'ring-1 ring-border group-hover:ring-gold/60 group-hover:scale-105 group-hover:shadow-lg'
         }`}
       >
+        {showNewBadge && (
+          <span
+            className="absolute -top-1.5 -right-1 sm:-top-1 sm:right-0 z-20 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#d4af37] via-[#f5e396] to-[#b38728] text-black text-[8px] sm:text-[9px] font-black tracking-[0.18em] uppercase shadow-[0_4px_15px_rgba(212,175,55,0.6)] ring-2 ring-background"
+          >
+            NEW
+          </span>
+        )}
         <div className="w-full h-full rounded-full overflow-hidden relative bg-black/40">
           <Image
             src={imgSrc}
@@ -162,7 +171,13 @@ function CategoryCircleCard({
   );
 }
 
-export default function ShopClient({ initialProducts }: { initialProducts: Product[] }) {
+export default function ShopClient({
+  initialProducts,
+  initialShowHomeDecorNewBadge = true,
+}: {
+  initialProducts: Product[];
+  initialShowHomeDecorNewBadge?: boolean;
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -179,6 +194,23 @@ export default function ShopClient({ initialProducts }: { initialProducts: Produ
   const [selectedCategory, setSelectedCategory] = useState<string>(initialSelectedId);
   // Maintain stable order during visit without flickering
   const [products] = useState<Product[]>(initialProducts);
+  const [showHomeDecorNewBadge, setShowHomeDecorNewBadge] = useState<boolean>(initialShowHomeDecorNewBadge);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/settings?key=homeDecorNewBadgeEnabled', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (data.value === 'true' || data.value === 'false') {
+          setShowHomeDecorNewBadge(data.value === 'true');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleCategoryClick = (catId: string) => {
     // If clicking currently active category, toggle back to 'all'
@@ -220,6 +252,7 @@ export default function ShopClient({ initialProducts }: { initialProducts: Produ
                 key={cat.id}
                 cat={cat}
                 isSelected={selectedCategory === cat.id}
+                showNewBadge={cat.id === 'home-decor' && showHomeDecorNewBadge}
                 onClick={() => handleCategoryClick(cat.id)}
               />
             ))}
@@ -247,11 +280,16 @@ export default function ShopClient({ initialProducts }: { initialProducts: Produ
 
             {/* Banner Content */}
             <div className="absolute inset-0 p-6 sm:p-8 md:p-12 flex flex-col justify-end max-w-2xl space-y-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold/20 border border-gold/40 backdrop-blur-md text-gold text-[9px] sm:text-[10px] font-black tracking-[0.25em] uppercase">
                   <Sparkles className="w-3 h-3 text-gold" />
                   {selectedCategory === 'all' ? 'FLAGSHIP GALLERY' : 'CURATED COLLECTION'}
                 </span>
+                {selectedCategory === 'home-decor' && showHomeDecorNewBadge && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-gradient-to-r from-[#d4af37] via-[#f5e396] to-[#b38728] text-black text-[9px] sm:text-[10px] font-black tracking-[0.2em] uppercase shadow-lg">
+                    NEW
+                  </span>
+                )}
                 <span className="text-white/60 text-[9px] sm:text-[10px] font-bold tracking-[0.2em] uppercase">
                   {filteredProducts.length} {filteredProducts.length === 1 ? 'PIECE' : 'PIECES'}
                 </span>

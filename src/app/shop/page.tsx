@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { getProducts, Product } from '@/lib/data';
+import { getProducts, getSetting, Product } from '@/lib/data';
 import ShopClient from './ShopClient';
 import { Suspense } from 'react';
 
@@ -29,7 +29,11 @@ function shuffleProducts<T>(array: T[]): T[] {
 }
 
 export default async function ShopPage() {
-  let products = await getProducts();
+  const [fetchedProducts, homeDecorBadgeSetting] = await Promise.all([
+    getProducts(),
+    getSetting('homeDecorNewBadgeEnabled'),
+  ]);
+  let products = fetchedProducts;
 
   // If database returns empty (e.g. offline preview / unconfigured DATABASE_URL),
   // safely fall back to existing catalog data so products render seamlessly.
@@ -44,6 +48,7 @@ export default async function ShopPage() {
 
   // Randomize initial ordering on each Shop page visit while keeping product data intact
   const randomizedProducts = shuffleProducts(products);
+  const showHomeDecorNewBadge = homeDecorBadgeSetting !== 'false';
 
   return (
     <Suspense
@@ -56,7 +61,10 @@ export default async function ShopPage() {
         </div>
       }
     >
-      <ShopClient initialProducts={randomizedProducts as Product[]} />
+      <ShopClient
+        initialProducts={randomizedProducts as Product[]}
+        initialShowHomeDecorNewBadge={showHomeDecorNewBadge}
+      />
     </Suspense>
   );
 }
