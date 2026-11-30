@@ -3,7 +3,7 @@
 import { useCart } from '@/context/CartContext';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, Truck, Lock, CreditCard, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Truck, Lock, CreditCard, ArrowRight, AlertCircle } from 'lucide-react';
 
 export default function CheckoutPage() {
   const { cart, getCartTotal, clearCart } = useCart();
@@ -15,51 +15,92 @@ export default function CheckoutPage() {
     city: 'Islamabad'
   });
   const [isProcessing, setIsProcessing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isProcessing) return;
+    setErrorMessage(null);
+
+    // Client-side validation
+    const name = shippingData.name.trim();
+    const phone = shippingData.phone.trim();
+    const address = shippingData.address.trim();
+    const city = shippingData.city.trim();
+
+    if (name.length < 2) {
+      setErrorMessage('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (phone.length < 7) {
+      setErrorMessage('Please enter a valid phone or WhatsApp number.');
+      return;
+    }
+    if (address.length < 5) {
+      setErrorMessage('Please provide a complete delivery address (street/house).');
+      return;
+    }
+    if (city.length < 2) {
+      setErrorMessage('Please provide your delivery city.');
+      return;
+    }
+    if (cart.length === 0) {
+      setErrorMessage('Your cart is empty. Please add products before checking out.');
+      return;
+    }
+
     setIsProcessing(true);
     
     try {
-      // 1. Save to Database
+      // 1. Save to Database with server-side validation and stock checks
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           items: cart,
           total: getCartTotal(),
-          customerName: shippingData.name,
-          customerPhone: shippingData.phone,
-          customerAddress: `${shippingData.address}, ${shippingData.city}`
+          customerName: name,
+          customerPhone: phone,
+          customerAddress: `${address}, ${city}`
         })
       });
 
+      const responseData = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.details || errData.error || 'Failed to save order');
+        throw new Error(responseData.details || responseData.error || 'Failed to place order. Please review your cart.');
       }
-      const order = await res.json();
+      const order = responseData;
       
-      // 2. Prepare WhatsApp Message (Professional Format with Image Links)
+      // 2. Prepare WhatsApp Message (Professional Format with Links)
+      const orderShortId = (order.id || '').slice(-6).toUpperCase();
       const message = `*NEW ORDER - RUHQALAM*%0A%0A` +
-        `*Order ID:* ${order.id.slice(-6).toUpperCase()}%0A` +
-        `*Customer:* ${shippingData.name}%0A` +
-        `*Phone:* ${shippingData.phone}%0A` +
-        `*Address:* ${shippingData.address}, ${shippingData.city}%0A%0A` +
+        `*Order ID:* ${orderShortId}%0A` +
+        `*Customer:* ${encodeURIComponent(name)}%0A` +
+        `*Phone:* ${encodeURIComponent(phone)}%0A` +
+        `*Address:* ${encodeURIComponent(address)}, ${encodeURIComponent(city)}%0A%0A` +
         `*ITEMS:*%0A` +
-        cart.map(item => `- ${item.title} (x${item.quantity}) - Rs. ${item.price.toLocaleString()}%0A  🔗 Image: ${item.image}`).join('%0A') +
+        cart.map(item => `- ${encodeURIComponent(item.title)} (x${item.quantity}) - Rs. ${(item.price * item.quantity).toLocaleString()}`).join('%0A') +
         `%0A%0A*TOTAL AMOUNT:* Rs. ${getCartTotal().toLocaleString()}%0A%0A` +
         `Please confirm my order. Thank you!`;
 
       const whatsappUrl = `https://wa.me/923455096636?text=${message}`;
 
-      // 3. Finalize
+      // 3. Finalize & Navigate
       clearCart();
-      // Redirecting directly to bypass browser's popup blocker after async call
-      window.location.href = whatsappUrl;
+
+      // Attempt to open WhatsApp in a new tab if allowed
+      try {
+        window.open(whatsappUrl, '_blank');
+      } catch (e) {
+        // Fallback handled by the confirmation page
+      }
+
+      // Redirect to official Order Success confirmation receipt
+      router.push(`/checkout/success?id=${order.id}&wa=${encodeURIComponent(whatsappUrl)}`);
     } catch (err: any) {
-      console.error(err);
-      alert(`Error placing order: ${err.message}`);
+      console.error('Checkout error:', err);
+      setErrorMessage(err.message || 'An unexpected error occurred while placing your order. Please try again.');
       setIsProcessing(false);
     }
   };
@@ -72,7 +113,9 @@ export default function CheckoutPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
-      <h1 className="text-6xl font-black text-foreground mb-12 tracking-tighter uppercase whitespace-nowrap overflow-hidden text-ellipsis">
+      <title>Secure Checkout | RUHQALAM</title>
+      <link rel="canonical" href="https://ruhqalam.art/checkout" />
+      <h1 className="text-4xl sm:text-6xl font-black text-foreground mb-8 md:mb-12 tracking-tighter uppercase whitespace-nowrap overflow-hidden text-ellipsis">
         CHECK<span className="text-indigo-600">OUT</span>
       </h1>
 
@@ -144,11 +187,21 @@ export default function CheckoutPage() {
               </p>
             </div>
 
+            {errorMessage && (
+              <div className="p-6 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-500 flex items-start gap-4 animate-in fade-in">
+                <AlertCircle className="w-6 h-6 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-black text-sm uppercase tracking-wider">Cannot Place Order</p>
+                  <p className="text-sm font-medium">{errorMessage}</p>
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={isProcessing}
               className={`btn-primary w-full py-10 text-2xl font-black tracking-[0.3em] flex items-center justify-center gap-6 shadow-[0_20px_50px_rgba(79,70,229,0.3)] hover:scale-[1.02] active:scale-95 duration-500 rounded-[2.5rem] uppercase ${
-                isProcessing ? 'animate-pulse' : ''
+                isProcessing ? 'animate-pulse opacity-75 cursor-not-allowed' : ''
               }`}
             >
               {isProcessing ? 'PROCESSING...' : 'PLACE ORDER NOW'} <ArrowRight className="w-8 h-8" />

@@ -1,11 +1,20 @@
 import { put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
+import { verifyAdminSession } from '@/lib/auth';
+import fs from 'fs/promises';
+import path from 'path';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * POST /api/upload (ADMIN ONLY)
+ */
 export async function POST(request: Request): Promise<NextResponse> {
-  console.log('[API] Upload request received');
-  
+  const isAuthorized = await verifyAdminSession(request);
+  if (!isAuthorized) {
+    return NextResponse.json({ error: 'Unauthorized: Admin authentication required' }, { status: 401 });
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const filename = searchParams.get('filename');
@@ -24,26 +33,40 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     console.log(`[API] Processing upload: ${filename} (${file.size} bytes)`);
 
-    // Ensure token is present
     const token = process.env.BLOB_READ_WRITE_TOKEN;
-    if (!token) {
-      console.error('[API] BLOB_READ_WRITE_TOKEN is not defined in environment variables');
-      return NextResponse.json({ error: 'Cloud storage token missing in server configuration' }, { status: 500 });
+
+    // Production: Use Vercel Blob if token is configured
+    if (token) {
+      const blob = await put(filename, file, {
+        access: 'public',
+        token: token,
+      });
+
+      console.log(`[API] Success (Vercel Blob): ${blob.url}`);
+      return NextResponse.json({ url: blob.url });
     }
 
-    const blob = await put(filename, file, {
-      access: 'public',
-      token: token,
-    });
+    // Local / Self-hosted Fallback: Store securely in public/images/
+    console.log('[API] BLOB_READ_WRITE_TOKEN not set. Storing upload in public/images/ directory.');
+    const safeFilename = `upload-${Date.now()}-${filename.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+    const targetDir = path.join(process.cwd(), 'public', 'images');
+    const targetPath = path.join(targetDir, safeFilename);
 
-    console.log(`[API] Success: ${blob.url}`);
-    return NextResponse.json({ url: blob.url });
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    await fs.writeFile(targetPath, buffer);
 
+    const localUrl = `/images/${safeFilename}`;
+    console.log(`[API] Success (Local): ${localUrl}`);
+    return NextResponse.json({ url: localUrl });
   } catch (error: any) {
     console.error('[API] Critical Upload Error:', error.message);
-    return NextResponse.json({ 
-      error: 'Vercel Blob synchronization failed', 
-      details: error.message 
-    }, { status: 500 });
+    return NextResponse.json(
+      {
+        error: 'Upload processing failed',
+        details: error.message,
+      },
+      { status: 500 }
+    );
   }
 }

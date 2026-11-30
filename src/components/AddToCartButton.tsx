@@ -7,12 +7,25 @@ import { useState } from 'react';
 export default function AddToCartButton({ product }: { product: any }) {
   const { addToCart } = useCart();
   const [isAdding, setIsAdding] = useState(false);
+  const isOutOfStock = product?.stock !== undefined && product.stock <= 0;
 
   const handleAddToCart = () => {
+    if (isOutOfStock) return;
     setIsAdding(true);
     addToCart(product);
     setTimeout(() => setIsAdding(false), 2000);
   };
+
+  if (isOutOfStock) {
+    return (
+      <button
+        disabled
+        className="flex flex-1 items-center justify-center gap-3 py-5 px-12 text-md font-black rounded-2xl bg-gray-200 dark:bg-white/10 text-gray-400 cursor-not-allowed border border-gray-300 dark:border-white/10 uppercase tracking-wider"
+      >
+        OUT OF STOCK
+      </button>
+    );
+  }
 
   return (
     <button

@@ -8,7 +8,7 @@ import Script from "next/script";
 const inter = Inter({ subsets: ["latin"] });
 const cinzel = Cinzel({ subsets: ["latin"] });
 
-const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.com';
+const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.art';
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
@@ -17,12 +17,23 @@ export const metadata: Metadata = {
     template: "%s | RUHQALAM"
   },
   description: "Experience the divine beauty of RUHQALAM's premium Islamic art. Hand-painted calligraphy and spiritual decor crafted with museum-quality materials to transform your living space.",
-  keywords: ["Islamic Art", "Premium Calligraphy", "Islamic Home Decor", "RUHQALAM"],
+  keywords: ["Islamic Art", "Premium Calligraphy", "Islamic Home Decor", "RUHQALAM", "Watches", "Arts & Crafts", "Spiritual Art"],
+  alternates: {
+    canonical: '/',
+  },
   openGraph: {
     type: "website",
     locale: "en_PK",
     url: baseUrl,
     siteName: "RUHQALAM",
+    title: "RUHQALAM | Premium Islamic Art & Calligraphy",
+    description: "Experience the divine beauty of RUHQALAM's premium Islamic art. Hand-painted calligraphy and spiritual decor crafted with museum-quality materials to transform your living space.",
+    images: [{ url: "/logo.png", width: 800, height: 800, alt: "RUHQALAM Logo" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RUHQALAM | Premium Islamic Art & Calligraphy",
+    description: "Experience the divine beauty of RUHQALAM's premium Islamic art. Hand-painted calligraphy and spiritual decor.",
     images: ["/logo.png"],
   },
   icons: {

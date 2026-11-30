@@ -15,7 +15,12 @@ export default function WishlistPage() {
     fetch('/api/products')
       .then((res) => res.json())
       .then((data) => {
-        setAllProducts(data);
+        setAllProducts(Array.isArray(data) ? data : []);
+        setIsLoaded(true);
+      })
+      .catch((err) => {
+        console.error('Failed to load products for wishlist', err);
+        setAllProducts([]);
         setIsLoaded(true);
       });
   }, []);
@@ -24,8 +29,10 @@ export default function WishlistPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-12 space-y-16 animate-in fade-in">
+      <title>My Wishlist | RUHQALAM</title>
+      <link rel="canonical" href="https://ruhqalam.art/wishlist" />
       <div className="space-y-2 border-b pb-12">
-        <h1 className="text-5xl md:text-7xl font-black text-foreground tracking-tighter uppercase mb-2">MY <span className="text-red-500">WISHLIST</span></h1>
+        <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-foreground tracking-tighter uppercase mb-2">MY <span className="text-red-500">WISHLIST</span></h1>
         <p className="text-muted font-bold tracking-[0.2em] text-xs uppercase flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /> {isLoaded ? wishlistedProducts.length : '...'} PREMIUM ITEMS SAVED
         </p>

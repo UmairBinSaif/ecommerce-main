@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Cinzel } from 'next/font/google';
 
 const cinzel = Cinzel({ subsets: ["latin"] });
@@ -8,7 +8,7 @@ import {
   Plus, Trash2, Edit2, ShoppingBag, List, Package, 
   TrendingUp, Search, PlusCircle, X, Check, Settings, 
   ShieldCheck, BarChart3, LayoutDashboard, Database,
-  Eye, MonitorDot, History, ArrowUpRight, BadgeCheck, Loader2,
+  Eye, EyeOff, LogOut, MonitorDot, History, ArrowUpRight, BadgeCheck, Loader2,
   MessageSquare, Star, MapPin, Pin
 } from 'lucide-react';
 import Image from 'next/image';
@@ -38,9 +38,26 @@ interface HeroSlide {
   displayOrder: number;
 }
 
+const PRIMARY_CATEGORIES = ['Watches', 'Home Decor', 'Arts & Crafts', 'Beauty', 'Home Appliances'];
+const LEGACY_CATEGORIES = [
+  'Canvas Art',
+  'Framed Art',
+  'Acrylic Art',
+  'Wood Art',
+  'Ceramics',
+  'Lighting',
+  'Wall Decals',
+  'Prints',
+  'Metal Art',
+];
+
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isVerifyingSession, setIsVerifyingSession] = useState(true);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'products' | 'orders' | 'settings' | 'reviews'>('products');
@@ -69,17 +86,71 @@ export default function AdminPage() {
   const [isUploadingSlide, setIsUploadingSlide] = useState(false);
   const [heroDelay, setHeroDelay] = useState<number>(5000);
   const [heroVideoEnabled, setHeroVideoEnabled] = useState<boolean>(true);
+  const [productSearch, setProductSearch] = useState('');
+  const [adminCategoryFilter, setAdminCategoryFilter] = useState('ALL');
+  const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    if (localStorage.getItem('adminAuth') === 'true') {
-      setIsAuthenticated(true);
-    }
+  const showToast = (type: 'success' | 'error', text: string) => {
+    setToastMessage({ type, text });
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const allAdminCategories = useMemo(() => {
+    const set = new Set<string>(['ALL', ...PRIMARY_CATEGORIES]);
+    products.forEach((p) => {
+      if (p.category) set.add(p.category);
+    });
+    return Array.from(set);
+  }, [products]);
+
+  const filteredAdminProducts = useMemo(() => {
+    return products.filter((p) => {
+      const query = productSearch.trim().toLowerCase();
+      const matchesSearch =
+        !query ||
+        p.title.toLowerCase().includes(query) ||
+        p.description.toLowerCase().includes(query) ||
+        p.category.toLowerCase().includes(query);
+
+      const matchesCat =
+        adminCategoryFilter === 'ALL' ||
+        p.category.toLowerCase() === adminCategoryFilter.toLowerCase();
+
+      return matchesSearch && matchesCat;
+    });
+  }, [products, productSearch, adminCategoryFilter]);
+
+  const fetchAllAdminData = () => {
     fetchProducts();
     fetchOrders();
     fetchHeroSlides();
     fetchHeroDelay();
     fetchHeroVideoStatus();
     fetchReviews();
+  };
+
+  useEffect(() => {
+    const verifySession = async () => {
+      try {
+        const res = await fetch('/api/auth');
+        const data = await res.json();
+        if (data.authenticated) {
+          setIsAuthenticated(true);
+          localStorage.setItem('adminAuth', 'true');
+          fetchAllAdminData();
+        } else {
+          setIsAuthenticated(false);
+          localStorage.removeItem('adminAuth');
+        }
+      } catch (e) {
+        setIsAuthenticated(false);
+        localStorage.removeItem('adminAuth');
+      } finally {
+        setIsVerifyingSession(false);
+      }
+    };
+
+    verifySession();
   }, []);
 
   const fetchHeroVideoStatus = async () => {
@@ -274,35 +345,75 @@ export default function AdminPage() {
       if (res.ok) { 
         console.log("[DEBUG] Product archived successfully.");
         setIsModalOpen(false); 
+        showToast('success', editingProduct ? `"${formData.title}" updated successfully.` : `"${formData.title}" created successfully.`);
         fetchProducts(); 
       } else {
         const errorData = await res.json();
-        throw new Error(errorData.message || errorData.error || 'Database could not finalize the entry.');
+        const msg = errorData.message || errorData.error || 'Database could not finalize the entry.';
+        showToast('error', msg);
+        throw new Error(msg);
       }
     } catch (err: any) {
       console.error("[DEBUG] Finalization Error:", err);
-      alert(`Archive Error: ${err.message}`);
+      showToast('error', err.message || 'Failed to save product.');
     } finally {
       setIsUploadingHero(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Permanently remove this asset from the catalog?')) {
-      const res = await fetch(`/api/products/${id}`, { method: 'DELETE' });
-      if (res.ok) fetchProducts();
+  const handleDelete = async (product: Product) => {
+    const isConfirmed = window.confirm(`Permanently remove "${product.title}" from the catalog?\n\nThis cannot be undone.`);
+    if (isConfirmed) {
+      try {
+        const res = await fetch(`/api/products/${product.id}`, { method: 'DELETE' });
+        if (res.ok) {
+          showToast('success', `"${product.title}" was permanently removed.`);
+          fetchProducts();
+        } else {
+          const errorData = await res.json();
+          showToast('error', errorData.message || errorData.error || 'Failed to delete product.');
+        }
+      } catch (err: any) {
+        showToast('error', err.message || 'Error occurred while deleting.');
+      }
+    }
+  };
+
+  const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (res.ok) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+        );
+        showToast('success', `Order #${orderId.slice(-6).toUpperCase()} marked as ${newStatus}`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast('error', err.error || 'Failed to update order status');
+      }
+    } catch (err) {
+      console.error('Order status update failed', err);
+      showToast('error', 'Network error updating order status');
     }
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    if (confirm('Delete this order from history?')) {
+    if (confirm(`Delete Order #${orderId.slice(-6).toUpperCase()} from history?`)) {
       try {
         const res = await fetch(`/api/orders/${orderId}`, { method: 'DELETE' });
         if (res.ok) {
-          fetchOrders();
+          setOrders((prev) => prev.filter((o) => o.id !== orderId));
+          showToast('success', `Order #${orderId.slice(-6).toUpperCase()} removed`);
+        } else {
+          showToast('error', 'Failed to delete order');
         }
       } catch (err) {
         console.error("Order delete failed", err);
+        showToast('error', 'Network error deleting order');
       }
     }
   };
@@ -390,26 +501,59 @@ export default function AdminPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!password) return;
+    setIsSubmitting(true);
+    setLoginError('');
+
     try {
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password })
+        body: JSON.stringify({ password }),
       });
       const data = await res.json();
-      if (data.success) {
+
+      if (res.ok && data.success) {
         setIsAuthenticated(true);
         localStorage.setItem('adminAuth', 'true');
+        setPassword('');
+        fetchAllAdminData();
       } else {
-        alert('Security Breach: Authorization Failed.');
+        const errorMsg = data.error || 'Authorization Failed: Invalid Secret Code.';
+        setLoginError(errorMsg);
         setPassword('');
       }
     } catch (err) {
-      console.error("Auth failed", err);
-      alert('Authentication Service Error');
+      console.error('Auth failed', err);
+      setLoginError('Authentication Service Error. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth', { method: 'DELETE' });
+    } catch (err) {
+      console.error('Logout error:', err);
+    }
+    localStorage.removeItem('adminAuth');
+    setIsAuthenticated(false);
+    setPassword('');
+    setOrders([]);
+    setProducts([]);
+  };
+
+  if (isVerifyingSession) {
+    return (
+      <div className="min-h-screen bg-[#fcfcfc] dark:bg-[#050505] flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <div className="w-10 h-10 border-2 border-indigo-600/30 border-t-indigo-600 rounded-full animate-spin" />
+          <p className="text-[10px] font-black tracking-[0.4em] uppercase text-gray-400">Verifying Security Session...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
@@ -423,12 +567,53 @@ export default function AdminPage() {
               <p className="text-gray-400 dark:text-gray-600 text-[10px] font-black tracking-[0.4em] uppercase">Manage your boutique archive</p>
            </div>
            <form onSubmit={handleLogin} className="space-y-6">
-              <input 
-                type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Entry Key" 
-                className="w-full px-10 py-6 rounded-3xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-white/5 focus:border-indigo-500 transition-all outline-none text-center font-black tracking-[0.4em] text-gray-900 dark:text-white placeholder:text-gray-300 dark:placeholder:text-gray-800"
-              />
-              <button type="submit" className="w-full bg-indigo-600 text-white hover:bg-indigo-700 py-6 rounded-[2rem] font-black text-[11px] tracking-[0.3em] uppercase transition-all duration-500 shadow-2xl shadow-indigo-500/30 active:scale-95">
-                ACCESS DASHBOARD
+              <div className="relative flex items-center">
+                <input 
+                  type={showPassword ? 'text' : 'password'} 
+                  value={password} 
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (loginError) setLoginError('');
+                  }} 
+                  placeholder="Entry Key" 
+                  autoComplete="current-password"
+                  disabled={isSubmitting}
+                  className="w-full pl-12 pr-14 py-6 rounded-3xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-white/5 focus:border-indigo-500 transition-all outline-none text-center font-black tracking-[0.4em] text-gray-900 dark:text-white placeholder:text-gray-300 dark:placeholder:text-gray-800 disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-5 p-2 text-gray-400 hover:text-indigo-600 dark:hover:text-white transition-colors focus:outline-none"
+                  aria-label={showPassword ? 'Hide Secret Code' : 'Show Secret Code'}
+                  title={showPassword ? 'Hide Secret Code' : 'Show Secret Code'}
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-5 h-5 transition-transform" />
+                  ) : (
+                    <Eye className="w-5 h-5 transition-transform" />
+                  )}
+                </button>
+              </div>
+
+              {loginError && (
+                <p className="text-xs font-bold text-red-500 text-center animate-fade-up">
+                  {loginError}
+                </p>
+              )}
+
+              <button 
+                type="submit" 
+                disabled={isSubmitting}
+                className="w-full bg-indigo-600 text-white hover:bg-indigo-700 py-6 rounded-[2rem] font-black text-[11px] tracking-[0.3em] uppercase transition-all duration-500 shadow-2xl shadow-indigo-500/30 active:scale-95 disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    VERIFYING...
+                  </>
+                ) : (
+                  'ACCESS DASHBOARD'
+                )}
               </button>
            </form>
         </div>
@@ -476,6 +661,13 @@ export default function AdminPage() {
                 {tab.icon} {tab.label}
               </button>
             ))}
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-2 md:gap-3 px-4 md:px-8 py-3 md:py-5 rounded-[1.2rem] md:rounded-[2rem] font-black text-[8px] md:text-[10px] tracking-widest md:tracking-[0.25em] text-red-500 hover:bg-red-500/10 hover:text-red-600 transition-all duration-300"
+              title="Sign Out of Admin Session"
+            >
+              <LogOut className="w-3.5 h-3.5" /> LOGOUT
+            </button>
           </nav>
         </header>
 
@@ -501,61 +693,110 @@ export default function AdminPage() {
         </section>
 
         {activeTab === 'products' && (
-          <main className="space-y-8 md:space-y-8 md:space-y-12 animate-in fade-in slide-in-from-bottom-5 duration-1000">
-             <div className="flex flex-col lg:flex-row justify-between items-center gap-6 md:gap-10 bg-white dark:bg-[#0a0a0a] p-6 md:p-12 rounded-[2rem] md:rounded-[4rem] border border-gray-100 dark:border-white/5 shadow-2xl backdrop-blur-3xl">
-                <div className="relative w-full lg:w-[600px] group">
-                    <Search className="absolute left-6 md:left-8 top-1/2 -translate-y-1/2 w-4 md:w-5 h-4 md:h-5 text-gray-400 group-focus-within:text-indigo-600 transition-colors" />
-                    <input placeholder="SEARCH PRODUCTS..." className="w-full pl-16 md:pl-20 pr-6 md:pr-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.03] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none text-[9px] md:text-[11px] font-black tracking-[0.2em] md:tracking-[0.3em] text-gray-900 dark:text-white transition-all" />
+          <main className="space-y-8 md:space-y-12 animate-in fade-in slide-in-from-bottom-5 duration-1000">
+             <div className="space-y-6 bg-white dark:bg-[#0a0a0a] p-6 md:p-12 rounded-[2rem] md:rounded-[4rem] border border-gray-100 dark:border-white/5 shadow-2xl backdrop-blur-3xl">
+                <div className="flex flex-col lg:flex-row justify-between items-center gap-6 md:gap-10">
+                   <div className="relative w-full lg:w-[600px] group">
+                       <Search className="absolute left-6 md:left-8 top-1/2 -translate-y-1/2 w-4 md:w-5 h-4 md:h-5 text-gray-400 group-focus-within:text-indigo-600 transition-colors" />
+                       <input
+                         value={productSearch}
+                         onChange={(e) => setProductSearch(e.target.value)}
+                         placeholder="SEARCH PRODUCTS..."
+                         className="w-full pl-16 md:pl-20 pr-6 md:pr-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.03] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none text-[9px] md:text-[11px] font-black tracking-[0.2em] md:tracking-[0.3em] text-gray-900 dark:text-white transition-all"
+                       />
+                   </div>
+                   <button
+                      onClick={() => handleOpenModal()}
+                      className="w-full lg:w-auto bg-gray-900 dark:bg-white text-white dark:text-black hover:bg-indigo-600 dark:hover:bg-indigo-600 hover:text-white flex items-center justify-center gap-4 md:gap-6 px-10 md:px-16 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] text-[9px] md:text-[11px] font-black tracking-[0.2em] md:tracking-[0.4em] uppercase transition-all duration-700 shadow-2xl active:scale-95"
+                   >
+                     ADD NEW PRODUCT <PlusCircle className="w-4 md:w-5 h-4 md:h-5" />
+                   </button>
                 </div>
-                <button
-                   onClick={() => handleOpenModal()}
-                   className="w-full lg:w-auto bg-gray-900 dark:bg-white text-white dark:text-black hover:bg-indigo-600 dark:hover:bg-indigo-600 hover:text-white flex items-center justify-center gap-4 md:gap-6 px-10 md:px-16 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] text-[9px] md:text-[11px] font-black tracking-[0.2em] md:tracking-[0.4em] uppercase transition-all duration-700 shadow-2xl active:scale-95"
-                >
-                  ADD NEW PRODUCT <PlusCircle className="w-4 md:w-5 h-4 md:h-5" />
-                </button>
+
+                {/* Category Filter Pills */}
+                <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-gray-100 dark:border-white/5">
+                   <span className="text-[9px] font-black tracking-[0.3em] text-gray-400 uppercase mr-2">CATEGORY:</span>
+                   {allAdminCategories.map((cat) => {
+                     const isSelected = adminCategoryFilter.toLowerCase() === cat.toLowerCase();
+                     const count = cat === 'ALL'
+                       ? products.length
+                       : products.filter(p => p.category?.toLowerCase() === cat.toLowerCase()).length;
+                     return (
+                       <button
+                         key={cat}
+                         type="button"
+                         onClick={() => setAdminCategoryFilter(cat)}
+                         className={cn(
+                           "px-4 py-2 rounded-full text-[9px] font-black tracking-widest uppercase transition-all duration-300",
+                           isSelected
+                             ? "bg-indigo-600 text-white shadow-lg scale-105"
+                             : "bg-gray-100 dark:bg-white/5 text-gray-500 hover:bg-gray-200 dark:hover:bg-white/10 hover:text-indigo-600"
+                         )}
+                       >
+                         {cat} ({count})
+                       </button>
+                     );
+                   })}
+                </div>
              </div>
 
              <div className="grid grid-cols-1 gap-6">
-                {products.map((product) => (
-                  <div key={product.id} className="bg-white dark:bg-[#0a0a0a] hover:bg-gray-50 dark:hover:bg-white/[0.03] p-6 md:p-8 rounded-[2rem] md:rounded-[3rem] border border-gray-100 dark:border-white/5 flex flex-col md:flex-row items-center gap-6 md:gap-12 transition-all duration-700 group">
-                    <div className="relative w-24 h-24 md:w-32 md:h-32 rounded-[1.5rem] md:rounded-[2rem] overflow-hidden bg-gray-100 dark:bg-white/5 shadow-inner">
-                        <img src={product.image} alt={product.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-[3s]" />
-                    </div>
-                    <div className="flex-grow flex flex-col items-center md:flex-row md:items-center justify-between gap-6 md:gap-12 w-full text-center md:text-left">
-                        <div className="space-y-3">
-                           <div className="flex items-center gap-3">
-                             <span className="text-[10px] font-black text-indigo-500 tracking-[0.5em] uppercase px-4 py-1.5 bg-indigo-50 dark:bg-indigo-500/10 rounded-full">{product.category}</span>
-                             {product.isPinned && (
-                               <span className="text-[10px] font-black text-white px-4 py-1.5 bg-indigo-600 rounded-full flex items-center gap-2 shadow-lg animate-bounce">
-                                 <Pin className="w-2.5 h-2.5 fill-current" /> PINNED
-                               </span>
-                             )}
-                           </div>
-                           <h3 className="text-3xl font-black text-gray-900 dark:text-white tracking-tight">{product.title}</h3>
-                        </div>
-                       <div className="flex flex-wrap items-center justify-center gap-16">
-                          <div className="space-y-1">
-                             <p className="text-[9px] font-black text-gray-400 tracking-[0.3em] uppercase">PRODUCT PRICE</p>
-                             <p className="font-black text-2xl text-gray-900 dark:text-white font-serif italic">Rs. {product.price.toLocaleString()}</p>
-                          </div>
-                          <div className="space-y-1">
-                             <p className="text-[9px] font-black text-gray-400 tracking-[0.3em] uppercase">STOCK LEVEL</p>
-                             <div className="flex items-center gap-3">
-                                <div className="h-1.5 w-16 bg-gray-100 dark:bg-white/5 rounded-full overflow-hidden">
-                                   <div className={cn("h-full rounded-full", product.stock <= 0 ? "bg-red-500" : "bg-indigo-600")} style={{ width: `${Math.min(Math.max(product.stock, 0) * 5, 100)}%` }} />
-                                </div>
-                                <span className={cn("font-black text-xl", product.stock <= 0 ? "text-red-500" : "text-indigo-600")}>{product.stock}</span>
-                                {product.stock <= 0 && <span className="text-[8px] font-black bg-red-500/10 text-red-500 px-2 py-0.5 rounded-full tracking-tighter">OUT OF STOCK</span>}
-                             </div>
-                          </div>
-                          <div className="flex items-center gap-4">
-                             <button onClick={() => handleOpenModal(product)} className="p-5 bg-white dark:bg-white/5 hover:bg-indigo-600 text-gray-400 hover:text-white rounded-[1.5rem] transition-all border border-gray-100 dark:border-white/5 shadow-sm"><Edit2 className="w-5 h-5" /></button>
-                             <button onClick={() => handleDelete(product.id)} className="p-5 bg-white dark:bg-white/5 hover:bg-red-600 text-gray-400 hover:text-white rounded-[1.5rem] transition-all border border-gray-100 dark:border-white/5 shadow-sm"><Trash2 className="w-5 h-5" /></button>
-                          </div>
-                       </div>
-                    </div>
+                {filteredAdminProducts.length === 0 ? (
+                  <div className="py-24 text-center bg-white dark:bg-[#0a0a0a] rounded-[3rem] border border-gray-100 dark:border-white/5 space-y-4">
+                     <Package className="w-16 h-16 text-gray-300 dark:text-gray-700 mx-auto" strokeWidth={1} />
+                     <p className="text-[12px] font-black text-gray-500 tracking-[0.4em] uppercase">No Products Found</p>
+                     <p className="text-[11px] text-gray-400">No products match your search or category filter.</p>
+                     {(productSearch || adminCategoryFilter !== 'ALL') && (
+                       <button
+                         onClick={() => { setProductSearch(''); setAdminCategoryFilter('ALL'); }}
+                         className="text-[10px] font-black text-indigo-600 underline tracking-widest uppercase hover:text-indigo-500 pt-2 inline-block"
+                       >
+                         RESET FILTERS
+                       </button>
+                     )}
                   </div>
-                ))}
+                ) : (
+                  filteredAdminProducts.map((product) => (
+                    <div key={product.id} className="bg-white dark:bg-[#0a0a0a] hover:bg-gray-50 dark:hover:bg-white/[0.03] p-6 md:p-8 rounded-[2rem] md:rounded-[3rem] border border-gray-100 dark:border-white/5 flex flex-col md:flex-row items-center gap-6 md:gap-12 transition-all duration-700 group">
+                      <div className="relative w-24 h-24 md:w-32 md:h-32 rounded-[1.5rem] md:rounded-[2rem] overflow-hidden bg-gray-100 dark:bg-white/5 shadow-inner">
+                          <img src={product.image} alt={product.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-[3s]" />
+                      </div>
+                      <div className="flex-grow flex flex-col items-center md:flex-row md:items-center justify-between gap-6 md:gap-12 w-full text-center md:text-left">
+                          <div className="space-y-3">
+                             <div className="flex items-center gap-3">
+                               <span className="text-[10px] font-black text-indigo-500 tracking-[0.5em] uppercase px-4 py-1.5 bg-indigo-50 dark:bg-indigo-500/10 rounded-full">{product.category}</span>
+                               {product.isPinned && (
+                                 <span className="text-[10px] font-black text-white px-4 py-1.5 bg-indigo-600 rounded-full flex items-center gap-2 shadow-lg animate-bounce">
+                                   <Pin className="w-2.5 h-2.5 fill-current" /> PINNED
+                                 </span>
+                               )}
+                             </div>
+                             <h3 className="text-3xl font-black text-gray-900 dark:text-white tracking-tight">{product.title}</h3>
+                          </div>
+                         <div className="flex flex-wrap items-center justify-center gap-16">
+                            <div className="space-y-1">
+                               <p className="text-[9px] font-black text-gray-400 tracking-[0.3em] uppercase">PRODUCT PRICE</p>
+                               <p className="font-black text-2xl text-gray-900 dark:text-white font-serif italic">Rs. {product.price.toLocaleString()}</p>
+                            </div>
+                            <div className="space-y-1">
+                               <p className="text-[9px] font-black text-gray-400 tracking-[0.3em] uppercase">STOCK LEVEL</p>
+                               <div className="flex items-center gap-3">
+                                  <div className="h-1.5 w-16 bg-gray-100 dark:bg-white/5 rounded-full overflow-hidden">
+                                     <div className={cn("h-full rounded-full", product.stock <= 0 ? "bg-red-500" : "bg-indigo-600")} style={{ width: `${Math.min(Math.max(product.stock, 0) * 5, 100)}%` }} />
+                                  </div>
+                                  <span className={cn("font-black text-xl", product.stock <= 0 ? "text-red-500" : "text-indigo-600")}>{product.stock}</span>
+                                  {product.stock <= 0 && <span className="text-[8px] font-black bg-red-500/10 text-red-500 px-2 py-0.5 rounded-full tracking-tighter">OUT OF STOCK</span>}
+                               </div>
+                            </div>
+                            <div className="flex items-center gap-4">
+                               <button onClick={() => handleOpenModal(product)} className="p-5 bg-white dark:bg-white/5 hover:bg-indigo-600 text-gray-400 hover:text-white rounded-[1.5rem] transition-all border border-gray-100 dark:border-white/5 shadow-sm"><Edit2 className="w-5 h-5" /></button>
+                               <button onClick={() => handleDelete(product)} className="p-5 bg-white dark:bg-white/5 hover:bg-red-600 text-gray-400 hover:text-white rounded-[1.5rem] transition-all border border-gray-100 dark:border-white/5 shadow-sm" title="Delete Product"><Trash2 className="w-5 h-5" /></button>
+                            </div>
+                         </div>
+                      </div>
+                    </div>
+                  ))
+                )}
              </div>
           </main>
         )}
@@ -574,8 +815,36 @@ export default function AdminPage() {
                     <div key={order.id} className="bg-white dark:bg-[#0a0a0a] p-8 md:p-16 rounded-[2.5rem] md:rounded-[5rem] shadow-2xl border border-gray-100 dark:border-white/5 hover:-translate-y-2 transition-transform duration-700">
                        <div className="flex flex-col lg:flex-row items-center lg:items-start justify-between mb-10 md:mb-16 pb-8 md:pb-12 border-b border-gray-50 dark:border-white/5 gap-8 md:gap-10 text-center lg:text-left">
                           <div className="space-y-4 md:space-y-6 w-full lg:w-auto">
-                             <div className="flex flex-col gap-2 items-center lg:items-start">
-                                <span className="w-fit px-4 md:px-6 py-1.5 md:py-2 rounded-full bg-indigo-500/10 text-[8px] md:text-[9px] font-black text-indigo-500 tracking-[0.4em] uppercase">{new Date(order.date).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                             <div className="flex flex-col gap-3 items-center lg:items-start">
+                                <div className="flex flex-wrap items-center gap-3">
+                                   <span className="w-fit px-4 md:px-6 py-1.5 md:py-2 rounded-full bg-indigo-500/10 text-[8px] md:text-[9px] font-black text-indigo-500 tracking-[0.4em] uppercase">
+                                     {new Date(order.date).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
+                                   </span>
+                                   {/* Status Selector */}
+                                   <select
+                                     value={order.status || 'PENDING'}
+                                     onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
+                                     className={cn(
+                                       "px-4 py-1.5 rounded-full text-[9px] font-black tracking-widest uppercase cursor-pointer border outline-none transition-all shadow-sm",
+                                       order.status === 'DELIVERED'
+                                         ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
+                                         : order.status === 'CONFIRMED'
+                                         ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
+                                         : order.status === 'SHIPPED'
+                                         ? 'bg-purple-500/10 text-purple-500 border-purple-500/30'
+                                         : order.status === 'CANCELLED'
+                                         ? 'bg-red-500/10 text-red-500 border-red-500/30'
+                                         : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
+                                     )}
+                                     title="Change Order Status"
+                                   >
+                                     <option value="PENDING" className="bg-white dark:bg-black text-gray-900 dark:text-white">PENDING</option>
+                                     <option value="CONFIRMED" className="bg-white dark:bg-black text-gray-900 dark:text-white">CONFIRMED</option>
+                                     <option value="SHIPPED" className="bg-white dark:bg-black text-gray-900 dark:text-white">SHIPPED</option>
+                                     <option value="DELIVERED" className="bg-white dark:bg-black text-gray-900 dark:text-white">DELIVERED</option>
+                                     <option value="CANCELLED" className="bg-white dark:bg-black text-gray-900 dark:text-white">CANCELLED</option>
+                                   </select>
+                                </div>
                                 <h3 className="text-3xl md:text-5xl font-black text-gray-900 dark:text-white tracking-tighter md:tracking-tight uppercase leading-none">ORDER #{order.id.slice(-6).toUpperCase()}</h3>
                              </div>
                             
@@ -613,7 +882,9 @@ export default function AdminPage() {
                               </div>
                               <div className="text-center">
                                  <p className="text-[11px] font-black text-gray-900 dark:text-white line-clamp-1 uppercase tracking-wider">{item.title}</p>
-                                 <p className="text-[10px] font-black text-indigo-500 mt-2">QTY: {item.quantity}</p>
+                                 <p className="text-[10px] font-black text-indigo-500 mt-2">
+                                   QTY: {item.quantity} {item.price ? `· Rs. ${item.price.toLocaleString()}` : ''}
+                                 </p>
                               </div>
                            </div>
                          ))}
@@ -880,14 +1151,49 @@ export default function AdminPage() {
                               <label className="text-[11px] font-black text-gray-400 tracking-[0.4em] uppercase ml-4">PRODUCT TITLE</label>
                               <input required value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none text-2xl font-black text-gray-900 dark:text-white transition-all shadow-lg" />
                            </div>
-                           <div className="grid grid-cols-2 gap-10">
+                           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10">
                               <div className="space-y-4">
                                  <label className="text-[11px] font-black text-gray-400 tracking-[0.4em] uppercase ml-4">CLASSIFICATION</label>
-                                 <input required value={formData.category} onChange={(e) => setFormData({...formData, category: e.target.value})} className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none font-bold text-gray-900 dark:text-white shadow-lg" />
+                                 <input
+                                   required
+                                   list="product-categories"
+                                   value={formData.category}
+                                   onChange={(e) => setFormData({...formData, category: e.target.value})}
+                                   placeholder="e.g. Watches, Home Decor..."
+                                   className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none font-bold text-gray-900 dark:text-white shadow-lg text-base"
+                                 />
+                                 <datalist id="product-categories">
+                                   {PRIMARY_CATEGORIES.map((cat) => (
+                                     <option key={cat} value={cat} />
+                                   ))}
+                                   {LEGACY_CATEGORIES.map((cat) => (
+                                     <option key={cat} value={cat} />
+                                   ))}
+                                 </datalist>
+                                 <div className="space-y-2 pt-1">
+                                   <p className="text-[8px] font-black text-gray-400 tracking-widest uppercase ml-1">QUICK SELECT:</p>
+                                   <div className="flex flex-wrap gap-1.5">
+                                     {PRIMARY_CATEGORIES.map((cat) => (
+                                       <button
+                                         key={cat}
+                                         type="button"
+                                         onClick={() => setFormData({ ...formData, category: cat })}
+                                         className={cn(
+                                           "px-3 py-1 text-[8px] font-black tracking-wider uppercase rounded-full transition-all",
+                                           formData.category.toLowerCase() === cat.toLowerCase()
+                                             ? "bg-indigo-600 text-white shadow-md scale-105"
+                                             : "bg-gray-100 dark:bg-white/5 text-gray-500 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"
+                                         )}
+                                       >
+                                         {cat}
+                                       </button>
+                                     ))}
+                                   </div>
+                                 </div>
                               </div>
                               <div className="space-y-4">
                                  <label className="text-[11px] font-black text-gray-400 tracking-[0.4em] uppercase ml-4">PRICE (PKR)</label>
-                                 <input required type="number" value={formData.price || ''} onChange={(e) => setFormData({...formData, price: parseFloat(e.target.value)})} className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none font-black text-gray-900 dark:text-white text-2xl shadow-lg" />
+                                 <input required type="number" min="1" step="any" value={formData.price || ''} onChange={(e) => setFormData({...formData, price: parseFloat(e.target.value) || 0})} className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none font-black text-gray-900 dark:text-white text-2xl shadow-lg" />
                               </div>
                            </div>
                            <div className="space-y-4">
@@ -932,7 +1238,7 @@ export default function AdminPage() {
                                     {formData.stock <= 0 ? "RESTOCK ITEM" : "MARK OUT OF STOCK"}
                                  </button>
                               </div>
-                              <input required type="number" value={formData.stock || ''} onChange={(e) => setFormData({...formData, stock: parseInt(e.target.value)})} className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none font-black text-gray-900 dark:text-white text-2xl shadow-lg" />
+                              <input required type="number" min="0" value={formData.stock} onChange={(e) => setFormData({...formData, stock: parseInt(e.target.value) || 0})} className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none font-black text-gray-900 dark:text-white text-2xl shadow-lg" />
                            </div>
                         </div>
                         <div className="pt-10">
@@ -952,6 +1258,34 @@ export default function AdminPage() {
                      </form>
                   </div>
                </div>
+            </div>
+          </div>
+        )}
+
+        {/* Floating Toast Notification */}
+        {toastMessage && (
+          <div className="fixed bottom-8 right-8 z-[200] max-w-md animate-in slide-in-from-bottom-5 fade-in duration-300">
+            <div
+              className={cn(
+                "flex items-center gap-4 px-6 py-4 rounded-2xl shadow-2xl backdrop-blur-xl border text-sm font-bold tracking-wide",
+                toastMessage.type === "success"
+                  ? "bg-emerald-950/95 border-emerald-500/50 text-emerald-200"
+                  : "bg-red-950/95 border-red-500/50 text-red-200"
+              )}
+            >
+              {toastMessage.type === "success" ? (
+                <Check className="w-5 h-5 text-emerald-400 shrink-0" />
+              ) : (
+                <X className="w-5 h-5 text-red-400 shrink-0" />
+              )}
+              <span className="flex-grow">{toastMessage.text}</span>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                className="opacity-60 hover:opacity-100 transition-opacity ml-2"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
         )}

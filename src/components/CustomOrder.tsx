@@ -28,7 +28,7 @@ const CUSTOM_CATEGORIES = [
     description: 'Premium artwork featuring 24k gold leaf accents for divine glow.',
     price: 25000,
     icon: <Sparkles className="w-6 h-6" />,
-    image: '/placeholder.svg' 
+    image: '/images/box-7.jpeg' 
   },
   {
     id: 'custom-verse',
@@ -36,7 +36,7 @@ const CUSTOM_CATEGORIES = [
     description: 'Provide your favorite Quranic verse or name for a unique creation.',
     price: 18000,
     icon: <Paintbrush className="w-6 h-6" />,
-    image: '/placeholder.svg'
+    image: '/images/box-9.jpeg'
   }
 ];
 

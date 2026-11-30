@@ -78,6 +78,7 @@ export default function Navbar() {
         <div className="hidden md:flex items-center space-x-10">
           {[
             { label: 'HOME', href: '/' },
+            { label: 'SHOP', href: '/shop' },
             { label: 'WISHLIST', href: '/wishlist' },
             { label: 'CUSTOM', href: '/#custom-order' },
           ].map((item) => (
@@ -101,6 +102,7 @@ export default function Navbar() {
         <div className="flex items-center gap-1.5 md:gap-4 shrink-0">
           <button
             onClick={toggleTheme}
+            aria-label={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
             className="p-2 md:p-3 text-muted hover:text-gold transition-all duration-300 hover:bg-gold/5 rounded-full"
             title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
           >
@@ -109,16 +111,25 @@ export default function Navbar() {
 
           <Link
             href="/#products"
+            aria-label="Search Catalog"
             className="p-2 md:p-3 text-muted hover:text-gold transition-all duration-300 hover:bg-gold/5 rounded-full hidden sm:block"
           >
             <Search className="w-5 h-5" />
           </Link>
 
-          <Link href="/wishlist" className="relative p-2 md:p-3 text-muted hover:text-gold transition-all duration-300 hover:bg-gold/5 rounded-full hidden md:flex">
+          <Link
+            href="/wishlist"
+            aria-label="View Saved Wishlist"
+            className="relative p-2 md:p-3 text-muted hover:text-gold transition-all duration-300 hover:bg-gold/5 rounded-full hidden md:flex"
+          >
             <Heart className={`w-5 h-5 ${wishlist.length > 0 ? 'fill-red-500 text-red-500' : ''}`} />
           </Link>
 
-          <Link href="/cart" className="relative p-2 md:p-3 text-muted hover:text-gold transition-all duration-300 hover:bg-gold/5 rounded-full hidden md:flex">
+          <Link
+            href="/cart"
+            aria-label={`View Shopping Cart, ${cartCount} items`}
+            className="relative p-2 md:p-3 text-muted hover:text-gold transition-all duration-300 hover:bg-gold/5 rounded-full hidden md:flex"
+          >
             <ShoppingCart className="w-5 h-5" />
             {cartCount > 0 && (
               <span className="absolute top-1 right-1 bg-indigo-600 text-white text-[8px] w-4.5 h-4.5 rounded-full flex items-center justify-center font-black shadow-lg">

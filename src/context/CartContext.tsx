@@ -8,6 +8,7 @@ export interface CartItem {
   price: number;
   image: string;
   quantity: number;
+  stock?: number;
 }
 
 interface CartContextType {
@@ -46,14 +47,33 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [cart, wishlist, isLoaded]);
 
   const addToCart = (product: any) => {
+    if (!product || !product.id) return;
+    // Reject items explicitly marked out of stock
+    if (product.stock !== undefined && product.stock <= 0) return;
+
     setCart((prevCart) => {
       const existingItem = prevCart.find((item) => item.id === product.id);
       if (existingItem) {
+        // Prevent exceeding available stock
+        const maxStock = product.stock ?? existingItem.stock;
+        if (maxStock !== undefined && existingItem.quantity >= maxStock) {
+          return prevCart;
+        }
         return prevCart.map((item) =>
           item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
         );
       }
-      return [...prevCart, { ...product, quantity: 1 }];
+      return [
+        ...prevCart,
+        {
+          id: product.id,
+          title: product.title,
+          price: product.price,
+          image: product.image,
+          quantity: 1,
+          stock: product.stock,
+        },
+      ];
     });
   };
 
@@ -64,9 +84,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateQuantity = (id: string, quantity: number) => {
     if (quantity < 1) return removeFromCart(id);
     setCart((prevCart) =>
-      prevCart.map((item) =>
-        item.id === id ? { ...item, quantity: quantity } : item
-      )
+      prevCart.map((item) => {
+        if (item.id === id) {
+          // Clamp quantity to available stock if known
+          const safeQuantity = item.stock !== undefined && item.stock > 0
+            ? Math.min(quantity, item.stock)
+            : quantity;
+          return { ...item, quantity: safeQuantity };
+        }
+        return item;
+      })
     );
   };
 

@@ -21,13 +21,19 @@ export async function generateMetadata({ params }: any): Promise<Metadata> {
     };
   }
 
+  const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.art';
+
   return {
     title: product.title,
     description: product.description.substring(0, 160),
+    alternates: {
+      canonical: `/product/${product.id}`,
+    },
     openGraph: {
       title: `${product.title} | RUHQALAM`,
       description: product.description.substring(0, 160),
-      images: [{ url: product.image }],
+      url: `${siteUrl}/product/${product.id}`,
+      images: [{ url: product.image, alt: product.title }],
       type: "article",
     },
     twitter: {
@@ -46,6 +52,8 @@ export default async function ProductDetailPage({ params }: any) {
   if (!product) {
     return notFound();
   }
+
+  const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.art';
 
   const reviews = product.reviews || [];
   const averageRating = reviews.length > 0 
@@ -66,7 +74,7 @@ export default async function ProductDetailPage({ params }: any) {
     },
     "offers": {
       "@type": "Offer",
-      "url": `${process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.com'}/product/${product.id}`,
+      "url": `${siteUrl}/product/${product.id}`,
       "priceCurrency": "PKR",
       "price": product.price,
       "itemCondition": "https://schema.org/NewCondition",
@@ -93,19 +101,19 @@ export default async function ProductDetailPage({ params }: any) {
         "@type": "ListItem",
         "position": 1,
         "name": "Home",
-        "item": process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.com'
+        "item": siteUrl
       },
       {
         "@type": "ListItem",
         "position": 2,
         "name": product.category,
-        "item": `${process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.com'}/?category=${product.category}`
+        "item": `${siteUrl}/shop?category=${encodeURIComponent(product.category)}`
       },
       {
         "@type": "ListItem",
         "position": 3,
         "name": product.title,
-        "item": `${process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.com'}/product/${product.id}`
+        "item": `${siteUrl}/product/${product.id}`
       }
     ]
   };

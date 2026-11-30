@@ -1,11 +1,16 @@
 import { MetadataRoute } from 'next';
-import { getProducts } from '@/lib/data';
+import { getProducts, Product } from '@/lib/data';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.com';
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://ruhqalam.art';
 
   // Fetch all products to create dynamic paths
-  const products = await getProducts();
+  let products: Product[] = [];
+  try {
+    products = await getProducts();
+  } catch (e) {
+    products = [];
+  }
   
   const productEntries = products.map((product) => ({
     url: `${baseUrl}/product/${product.id}`,
@@ -20,6 +25,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(),
       changeFrequency: 'daily' as const,
       priority: 1,
+    },
+    {
+      url: `${baseUrl}/shop`,
+      lastModified: new Date(),
+      changeFrequency: 'daily' as const,
+      priority: 0.9,
     },
     {
       url: `${baseUrl}/cart`,

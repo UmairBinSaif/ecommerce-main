@@ -1,6 +1,7 @@
 'use client';
 
 import Image from "next/image";
+import Link from "next/link";
 import { Cinzel } from "next/font/google";
 import { Camera, Mail, Phone, Video, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -36,6 +37,7 @@ export default function Footer() {
               href="https://www.instagram.com/calligraphy_art_244/" 
               target="_blank" 
               rel="noopener noreferrer" 
+              aria-label="Official Instagram Profile"
               className="group relative w-12 h-12 flex items-center justify-center rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:border-indigo-500/50 hover:bg-indigo-600/10 transition-all duration-500 hover:-translate-y-2 active:scale-95 shadow-[0_15px_35px_rgba(0,0,0,0.2)] overflow-hidden"
               suppressHydrationWarning
             >
@@ -48,6 +50,7 @@ export default function Footer() {
               href="https://www.tiktok.com/@calligraphy_art_244" 
               target="_blank" 
               rel="noopener noreferrer" 
+              aria-label="Official TikTok Profile"
               className="group relative w-12 h-12 flex items-center justify-center rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:border-rose-500/50 hover:bg-rose-600/10 transition-all duration-500 hover:-translate-y-2 active:scale-95 shadow-[0_15px_35px_rgba(0,0,0,0.2)] overflow-hidden"
             >
               <div className="absolute inset-0 bg-rose-600 opacity-0 group-hover:opacity-10 transition-opacity" />
@@ -66,9 +69,10 @@ export default function Footer() {
         <div className="md:col-span-3 space-y-8">
           <h4 className="text-xs font-black tracking-[0.3em] uppercase text-indigo-500">QUICK LINKS</h4>
           <ul className="text-sm space-y-4 text-gray-400 font-bold tracking-wider">
-            <li><a href="/" className="hover:text-white transition-colors flex items-center gap-2 group"><div className="w-0 group-hover:w-2 h-[1px] bg-indigo-500 transition-all"></div> HOME</a></li>
-            <li><a href="/wishlist" className="hover:text-white transition-colors flex items-center gap-2 group"><div className="w-0 group-hover:w-2 h-[1px] bg-indigo-500 transition-all"></div> WISHLIST</a></li>
-            <li><a href="/cart" className="hover:text-white transition-colors flex items-center gap-2 group"><div className="w-0 group-hover:w-2 h-[1px] bg-indigo-500 transition-all"></div> SHOPPING CART</a></li>
+            <li><Link href="/" className="hover:text-white transition-colors flex items-center gap-2 group"><div className="w-0 group-hover:w-2 h-[1px] bg-indigo-500 transition-all"></div> HOME</Link></li>
+            <li><Link href="/shop" className="hover:text-white transition-colors flex items-center gap-2 group"><div className="w-0 group-hover:w-2 h-[1px] bg-indigo-500 transition-all"></div> SHOP</Link></li>
+            <li><Link href="/wishlist" className="hover:text-white transition-colors flex items-center gap-2 group"><div className="w-0 group-hover:w-2 h-[1px] bg-indigo-500 transition-all"></div> WISHLIST</Link></li>
+            <li><Link href="/cart" className="hover:text-white transition-colors flex items-center gap-2 group"><div className="w-0 group-hover:w-2 h-[1px] bg-indigo-500 transition-all"></div> SHOPPING CART</Link></li>
           </ul>
         </div>
 
@@ -93,7 +97,7 @@ export default function Footer() {
             <li className="flex items-start gap-4">
               <div className="p-2.5 rounded-xl bg-gold/10 mt-1 shadow-[0_0_20px_rgba(212,175,55,0.1)]"><Mail className="w-4 h-4 text-gold" /></div>
               <span className="flex flex-col">
-                <span className="text-white font-bold tracking-wide">info@ruhqalam.com</span>
+                <span className="text-white font-bold tracking-wide">info@ruhqalam.art</span>
                 <span className="text-[10px] uppercase tracking-widest text-gray-500">Official Inquiry</span>
               </span>
             </li>

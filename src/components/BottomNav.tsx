@@ -26,7 +26,7 @@ export default function BottomNav() {
 
   const navItems = [
     { label: 'Home', href: '/', icon: Home },
-    { label: 'Shop', href: '/#products', icon: Search },
+    { label: 'Shop', href: '/shop', icon: Search },
     { label: 'Custom', href: '/#custom-order', icon: Sparkles },
     { label: 'Wishlist', href: '/wishlist', icon: Heart, badge: wishlist?.length || 0 },
     { label: 'Cart', href: '/cart', icon: ShoppingBag, badge: cartCount },

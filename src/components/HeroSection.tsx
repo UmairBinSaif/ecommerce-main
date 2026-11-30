@@ -157,10 +157,11 @@ export default function HeroSection({
                     </div>
 
                     <div className="flex items-center gap-6">
-                      <Link href="/#products">
-                        <button className={`${cinzel.className} relative overflow-hidden px-10 md:px-16 py-4 md:py-6 rounded-full bg-white/10 backdrop-blur-xl border border-gold/40 text-white text-[10px] md:text-[12px] font-black tracking-[0.4em] uppercase transition-all duration-700 hover:bg-gold hover:text-white flex items-center gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.5)]`}>
-                          Shop Now <ChevronRight className="w-4 h-4" />
-                        </button>
+                      <Link
+                        href="/shop"
+                        className={`${cinzel.className} relative overflow-hidden px-10 md:px-16 py-4 md:py-6 rounded-full bg-white/10 backdrop-blur-xl border border-gold/40 text-white text-[10px] md:text-[12px] font-black tracking-[0.4em] uppercase transition-all duration-700 hover:bg-gold hover:text-white flex items-center gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.5)]`}
+                      >
+                        Shop Now <ChevronRight className="w-4 h-4" />
                       </Link>
                     </div>
                   </motion.div>

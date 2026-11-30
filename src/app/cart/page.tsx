@@ -29,15 +29,17 @@ export default function CartPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
-      <h1 className="text-6xl font-black text-foreground mb-12 tracking-tighter">SHOPPING <span className="text-indigo-600">CART</span></h1>
+      <title>Shopping Cart | RUHQALAM</title>
+      <link rel="canonical" href="https://ruhqalam.art/cart" />
+      <h1 className="text-4xl sm:text-6xl font-black text-foreground mb-8 md:mb-12 tracking-tighter">SHOPPING <span className="text-indigo-600">CART</span></h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-16">
         {/* Cart Items List */}
         <div className="lg:col-span-2 space-y-8">
           {cart.map((item) => (
-            <div key={item.id} className="flex flex-col sm:flex-row items-center gap-10 p-8 glass rounded-3xl border border-border shadow-lg group hover:bg-white dark:hover:bg-card-bg hover:shadow-xl transition-all duration-300">
+            <div key={item.id} className="flex flex-col sm:flex-row items-center gap-6 sm:gap-10 p-6 sm:p-8 glass rounded-3xl border border-border shadow-lg group hover:bg-white dark:hover:bg-card-bg hover:shadow-xl transition-all duration-300">
               <div 
-                className="relative w-40 h-40 rounded-2xl overflow-hidden border border-border shadow-sm cursor-pointer"
+                className="relative w-32 h-32 sm:w-40 sm:h-40 rounded-2xl overflow-hidden border border-border shadow-sm cursor-pointer shrink-0"
                 onClick={() => setSelectedImage(item.image)}
               >
                 <Image
@@ -48,12 +50,12 @@ export default function CartPage() {
                 />
               </div>
               
-              <div className="flex-grow flex flex-col space-y-4">
+              <div className="flex-grow flex flex-col space-y-4 w-full">
                 <div className="flex justify-between items-start">
-                  <h3 className="text-2xl font-black text-foreground leading-tight tracking-tight">
+                  <h3 className="text-xl sm:text-2xl font-black text-foreground leading-tight tracking-tight">
                     {item.title}
                   </h3>
-                  <p className="text-2xl font-black text-indigo-600">
+                  <p className="text-xl sm:text-2xl font-black text-indigo-600">
                     Rs. {(item.price * item.quantity).toLocaleString()}
                   </p>
                 </div>
@@ -63,20 +65,35 @@ export default function CartPage() {
                     <button
                       onClick={() => updateQuantity(item.id, item.quantity - 1)}
                       className="p-3 bg-white text-foreground rounded-2xl shadow-sm hover:bg-slate-50 transition-all border border-black/5 active:scale-90"
+                      title="Decrease quantity"
+                      aria-label={`Decrease quantity of ${item.title}`}
                     >
                       <Minus className="w-5 h-5 text-indigo-600" />
                     </button>
                     <span className="w-16 text-center font-black text-xl text-indigo-600">{item.quantity}</span>
                     <button
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                      className="p-3 bg-indigo-600 text-white rounded-2xl shadow-lg hover:bg-indigo-700 transition-all active:scale-95"
+                      disabled={item.stock !== undefined && item.quantity >= item.stock}
+                      className={`p-3 rounded-2xl shadow-lg transition-all active:scale-95 ${
+                        item.stock !== undefined && item.quantity >= item.stock
+                          ? 'bg-gray-300 dark:bg-white/10 text-gray-400 cursor-not-allowed shadow-none'
+                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                      }`}
+                      title={item.stock !== undefined && item.quantity >= item.stock ? "Maximum available stock reached" : "Increase quantity"}
+                      aria-label={`Increase quantity of ${item.title}`}
                     >
                       <Plus className="w-5 h-5" />
                     </button>
                   </div>
+                  {item.stock !== undefined && item.quantity >= item.stock && (
+                    <span className="text-[9px] font-black tracking-widest text-amber-500 uppercase">
+                      MAX STOCK ({item.stock})
+                    </span>
+                  )}
 
                   <button
                     onClick={() => removeFromCart(item.id)}
+                    aria-label={`Remove ${item.title} from cart`}
                     className="p-4 text-red-500 hover:bg-red-50 rounded-2xl transition-all duration-300 active:scale-90 border-2 border-transparent hover:border-red-100"
                   >
                     <Trash2 className="w-6 h-6" />

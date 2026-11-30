@@ -18,12 +18,20 @@ export async function generateMetadata({
   const category = resolvedParams.category;
 
   if (q) {
-    return { title: `Search results for "${q}"` };
+    return {
+      title: `Search results for "${q}"`,
+      alternates: { canonical: `/?q=${encodeURIComponent(q)}` },
+    };
   }
   if (category) {
-    return { title: `${category} Collection` };
+    return {
+      title: `${category} Collection`,
+      alternates: { canonical: `/?category=${encodeURIComponent(category)}` },
+    };
   }
-  return {};
+  return {
+    alternates: { canonical: '/' },
+  };
 }
 
 export default async function HomePage({

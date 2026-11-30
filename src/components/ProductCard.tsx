@@ -89,6 +89,7 @@ export default function ProductCard({ product }: { product: Product }) {
               e.preventDefault();
               toggleWishlist(product.id);
             }}
+            aria-label={isWishlisted ? `Remove ${product.title} from wishlist` : `Add ${product.title} to wishlist`}
             className={cn(
               "p-2.5 rounded-full backdrop-blur-md border border-white/10 text-white transition-all duration-300 hover:scale-110 shadow-xl",
               isWishlisted ? "bg-red-500 border-red-500" : "bg-black/20"
@@ -102,6 +103,7 @@ export default function ProductCard({ product }: { product: Product }) {
               e.preventDefault();
               setIsPreviewOpen(true);
             }}
+            aria-label={`Preview ${product.title}`}
             className="p-2.5 bg-white/10 backdrop-blur-md border border-white/10 text-white rounded-full transition-all duration-300 hover:scale-110 hover:bg-white/20 shadow-xl"
             title="Preview Masterpiece"
           >

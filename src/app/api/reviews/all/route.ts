@@ -1,7 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { verifyAdminSession } from "@/lib/auth";
 
-export async function GET() {
+/**
+ * GET /api/reviews/all (ADMIN ONLY)
+ */
+export async function GET(request: Request) {
+  const isAuthorized = await verifyAdminSession(request);
+  if (!isAuthorized) {
+    return NextResponse.json({ error: 'Unauthorized: Admin authentication required' }, { status: 401 });
+  }
+
   try {
     const reviews = await prisma.review.findMany({
       include: {
