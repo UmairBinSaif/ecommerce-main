@@ -38,8 +38,9 @@ interface HeroSlide {
   displayOrder: number;
 }
 
-const PRIMARY_CATEGORIES = ['Watches', 'Home Decor', 'Arts & Crafts', 'Beauty', 'Home Appliances'];
+const PRIMARY_CATEGORIES = ['Watches', 'Mini Moulds', 'Arts & Crafts', 'Beauty', 'Home Appliances'];
 const LEGACY_CATEGORIES = [
+  'Home Decor',
   'Canvas Art',
   'Framed Art',
   'Acrylic Art',
@@ -88,6 +89,8 @@ export default function AdminPage() {
   const [heroVideoEnabled, setHeroVideoEnabled] = useState<boolean>(true);
   const [homeDecorNewBadgeEnabled, setHomeDecorNewBadgeEnabled] = useState<boolean>(true);
   const [isUpdatingHomeDecorBadge, setIsUpdatingHomeDecorBadge] = useState<boolean>(false);
+  const [miniMouldsCoverImage, setMiniMouldsCoverImage] = useState<string>('');
+  const [isUploadingMiniMouldsCover, setIsUploadingMiniMouldsCover] = useState<boolean>(false);
   const [productSearch, setProductSearch] = useState('');
   const [adminCategoryFilter, setAdminCategoryFilter] = useState('ALL');
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -129,6 +132,7 @@ export default function AdminPage() {
     fetchHeroDelay();
     fetchHeroVideoStatus();
     fetchHomeDecorNewBadgeStatus();
+    fetchMiniMouldsCoverImage();
     fetchReviews();
   };
 
@@ -177,6 +181,18 @@ export default function AdminPage() {
       }
     } catch (e) {
       console.error("Home Decor badge status fetch failed", e);
+    }
+  };
+
+  const fetchMiniMouldsCoverImage = async () => {
+    try {
+      const res = await fetch('/api/settings?key=miniMouldsCoverImage', { cache: 'no-store' });
+      const data = await res.json();
+      if (data && typeof data.value === 'string') {
+        setMiniMouldsCoverImage(data.value);
+      }
+    } catch (e) {
+      console.error("Mini Moulds cover image fetch failed", e);
     }
   };
 
@@ -480,18 +496,76 @@ export default function AdminPage() {
         body: JSON.stringify({ key: 'homeDecorNewBadgeEnabled', value: enabled.toString() })
       });
       if (res.ok) {
-        showToast('success', `Home Decor "NEW" badge turned ${enabled ? 'ON' : 'OFF'}.`);
+        showToast('success', `Mini Moulds "NEW" badge turned ${enabled ? 'ON' : 'OFF'}.`);
       } else {
         setHomeDecorNewBadgeEnabled(previous);
         const err = await res.json().catch(() => ({}));
-        showToast('error', err.error || 'Failed to update Home Decor badge setting.');
+        showToast('error', err.error || 'Failed to update Mini Moulds badge setting.');
       }
     } catch (e) {
       setHomeDecorNewBadgeEnabled(previous);
-      console.error("Home Decor badge toggle sync failed", e);
-      showToast('error', 'Network error updating Home Decor badge setting.');
+      console.error("Mini Moulds badge toggle sync failed", e);
+      showToast('error', 'Network error updating Mini Moulds badge setting.');
     } finally {
       setIsUpdatingHomeDecorBadge(false);
+    }
+  };
+
+  const handleMiniMouldsCoverUpload = async (file: File) => {
+    setIsUploadingMiniMouldsCover(true);
+    try {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const fileName = `mini-moulds-cover-${Date.now()}.${ext}`;
+      const uploadData = new FormData();
+      uploadData.append('file', file);
+
+      const uploadRes = await fetch(`/api/upload?filename=${encodeURIComponent(fileName)}`, {
+        method: 'POST',
+        body: uploadData,
+      });
+
+      if (!uploadRes.ok) {
+        const err = await uploadRes.json().catch(() => ({}));
+        throw new Error(err.error || 'Image upload failed');
+      }
+
+      const { url } = await uploadRes.json();
+      const saveRes = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'miniMouldsCoverImage', value: url }),
+      });
+
+      if (!saveRes.ok) {
+        throw new Error('Failed to save Mini Moulds cover image setting');
+      }
+
+      setMiniMouldsCoverImage(url);
+      showToast('success', 'Mini Moulds cover image updated.');
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : 'Failed to upload Mini Moulds cover image.';
+      showToast('error', message);
+    } finally {
+      setIsUploadingMiniMouldsCover(false);
+    }
+  };
+
+  const handleMiniMouldsCoverReset = async () => {
+    setIsUploadingMiniMouldsCover(true);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'miniMouldsCoverImage', value: '' }),
+      });
+      if (!res.ok) throw new Error('Failed to reset Mini Moulds cover image');
+      setMiniMouldsCoverImage('');
+      showToast('success', 'Mini Moulds cover image reset to default.');
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : 'Failed to reset cover image.';
+      showToast('error', message);
+    } finally {
+      setIsUploadingMiniMouldsCover(false);
     }
   };
 
@@ -1140,7 +1214,7 @@ export default function AdminPage() {
                               <span className="text-[10px] font-black tracking-[0.5em] uppercase">SHOP CATEGORIES</span>
                            </div>
                            <div className="flex flex-wrap items-center gap-4">
-                              <h4 className="text-3xl font-black text-gray-900 dark:text-white">Home Decor Badge</h4>
+                              <h4 className="text-3xl font-black text-gray-900 dark:text-white">Mini Moulds Badge</h4>
                               {homeDecorNewBadgeEnabled && (
                                 <span className="px-3 py-1 rounded-full bg-gradient-to-r from-[#d4af37] via-[#f5e396] to-[#b38728] text-black text-[10px] font-black tracking-[0.2em] uppercase shadow-md">
                                   NEW
@@ -1148,7 +1222,7 @@ export default function AdminPage() {
                               )}
                            </div>
                            <p className="text-lg text-gray-500 font-medium leading-relaxed">
-                              Toggle the &ldquo;NEW&rdquo; badge on the Home Decor category in the Shop Categories gallery.
+                              Toggle the &ldquo;NEW&rdquo; badge on the Mini Moulds category in the Shop Categories gallery.
                            </p>
                         </div>
 
@@ -1160,7 +1234,7 @@ export default function AdminPage() {
                              type="button"
                              role="switch"
                              aria-checked={homeDecorNewBadgeEnabled}
-                             aria-label="Toggle Home Decor NEW badge"
+                             aria-label="Toggle Mini Moulds NEW badge"
                              disabled={isUpdatingHomeDecorBadge}
                              onClick={() => handleHomeDecorNewBadgeToggle(!homeDecorNewBadgeEnabled)}
                              className={`relative inline-flex h-10 w-20 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-60 ${
@@ -1173,6 +1247,53 @@ export default function AdminPage() {
                                 }`}
                               />
                            </button>
+                        </div>
+                      </div>
+
+                      <div className="mt-10 pt-10 border-t border-gray-200/70 dark:border-white/5 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                        <div className="flex items-center gap-6">
+                           <div className="relative w-24 h-24 rounded-full overflow-hidden ring-2 ring-indigo-500/30 bg-black shrink-0 shadow-xl">
+                              <img
+                                src={miniMouldsCoverImage || '/images/categories/mini-moulds.jpg'}
+                                alt="Mini Moulds Category Cover"
+                                className="w-full h-full object-cover"
+                              />
+                           </div>
+                           <div className="space-y-1.5">
+                              <h5 className="text-xl font-black text-gray-900 dark:text-white">Category Cover Image</h5>
+                              <p className="text-sm text-gray-500 font-medium max-w-md">
+                                 Upload a custom cover image for the Mini Moulds category circle and banner on the Shop page.
+                              </p>
+                           </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-4 shrink-0">
+                           <label className="cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-2xl text-[10px] font-black tracking-[0.2em] uppercase shadow-xl transition-all flex items-center gap-3">
+                              {isUploadingMiniMouldsCover ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                              {isUploadingMiniMouldsCover ? 'UPLOADING...' : 'UPLOAD COVER'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={isUploadingMiniMouldsCover}
+                                className="hidden"
+                                onChange={(e) => {
+                                  if (e.target.files && e.target.files[0]) {
+                                    handleMiniMouldsCoverUpload(e.target.files[0]);
+                                    e.target.value = '';
+                                  }
+                                }}
+                              />
+                           </label>
+                           {miniMouldsCoverImage && (
+                             <button
+                               type="button"
+                               disabled={isUploadingMiniMouldsCover}
+                               onClick={handleMiniMouldsCoverReset}
+                               className="px-6 py-4 rounded-2xl text-[10px] font-black tracking-[0.2em] uppercase text-red-500 hover:bg-red-500/10 transition-all disabled:opacity-50"
+                             >
+                               RESET DEFAULT
+                             </button>
+                           )}
                         </div>
                       </div>
                    </div>
@@ -1247,7 +1368,7 @@ export default function AdminPage() {
                                    list="product-categories"
                                    value={formData.category}
                                    onChange={(e) => setFormData({...formData, category: e.target.value})}
-                                   placeholder="e.g. Watches, Home Decor..."
+                                   placeholder="e.g. Watches, Mini Moulds..."
                                    className="w-full px-6 md:px-10 py-4 md:py-6 rounded-[1.5rem] md:rounded-[2rem] bg-gray-50 dark:bg-white/[0.04] border border-gray-100 dark:border-white/5 focus:border-indigo-500 outline-none font-bold text-gray-900 dark:text-white shadow-lg text-base"
                                  />
                                  <datalist id="product-categories">

@@ -2,18 +2,20 @@ import { Metadata } from 'next';
 import { getProducts, getSetting, Product } from '@/lib/data';
 import ShopClient from './ShopClient';
 import { Suspense } from 'react';
+import fs from 'fs';
+import path from 'path';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Shop All Collections | RUHQALAM',
-  description: 'Explore our curated collection of luxury Islamic calligraphy, watches, home decor, arts & crafts, beauty, and home appliances.',
+  description: 'Explore our curated collection of luxury Islamic calligraphy, watches, mini moulds, arts & crafts, beauty, and home appliances.',
   alternates: {
     canonical: '/shop',
   },
   openGraph: {
     title: 'Shop All Collections | RUHQALAM',
-    description: 'Explore our curated collection of luxury Islamic calligraphy, watches, home decor, arts & crafts, beauty, and home appliances.',
+    description: 'Explore our curated collection of luxury Islamic calligraphy, watches, mini moulds, arts & crafts, beauty, and home appliances.',
     url: 'https://ruhqalam.art/shop',
   },
 };
@@ -28,10 +30,21 @@ function shuffleProducts<T>(array: T[]): T[] {
   return shuffled;
 }
 
+function resolveLocalMiniMouldsCover(): string {
+  const candidates = ['mini-moulds.jpg', 'mini-moulds.jpeg', 'mini-moulds.png', 'mini-moulds.webp'];
+  for (const filename of candidates) {
+    if (fs.existsSync(path.join(process.cwd(), 'public', 'images', 'categories', filename))) {
+      return `/images/categories/${filename}`;
+    }
+  }
+  return '/images/categories/home-decor.jpg';
+}
+
 export default async function ShopPage() {
-  const [fetchedProducts, homeDecorBadgeSetting] = await Promise.all([
+  const [fetchedProducts, homeDecorBadgeSetting, miniMouldsCoverSetting] = await Promise.all([
     getProducts(),
     getSetting('homeDecorNewBadgeEnabled'),
+    getSetting('miniMouldsCoverImage'),
   ]);
   let products = fetchedProducts;
 
@@ -49,6 +62,10 @@ export default async function ShopPage() {
   // Randomize initial ordering on each Shop page visit while keeping product data intact
   const randomizedProducts = shuffleProducts(products);
   const showHomeDecorNewBadge = homeDecorBadgeSetting !== 'false';
+  const initialMiniMouldsCoverImage =
+    miniMouldsCoverSetting && miniMouldsCoverSetting.trim().length > 0
+      ? miniMouldsCoverSetting.trim()
+      : resolveLocalMiniMouldsCover();
 
   return (
     <Suspense
@@ -64,6 +81,7 @@ export default async function ShopPage() {
       <ShopClient
         initialProducts={randomizedProducts as Product[]}
         initialShowHomeDecorNewBadge={showHomeDecorNewBadge}
+        initialMiniMouldsCoverImage={initialMiniMouldsCoverImage}
       />
     </Suspense>
   );

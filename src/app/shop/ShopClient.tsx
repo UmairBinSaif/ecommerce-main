@@ -28,7 +28,7 @@ const CATEGORIES: CategoryDefinition[] = [
     fallbackImage: '/logo.png',
     alt: 'All RuhQalam Collections & Flagship Gallery',
     tagline: 'The Complete Anthology of Islamic Luxury & Artistry',
-    description: 'Explore our full gallery of authentic hand-crafted calligraphy, horology, spiritual home decor, and royal lifestyle pieces.',
+    description: 'Explore our full gallery of authentic hand-crafted calligraphy, horology, artisan mini moulds, and royal lifestyle pieces.',
   },
   {
     id: 'watches',
@@ -40,13 +40,13 @@ const CATEGORIES: CategoryDefinition[] = [
     description: 'Precision-engineered luxury timepieces and gold chronographs crafted with supreme distinction.',
   },
   {
-    id: 'home-decor',
-    name: 'Home Decor',
-    primaryImage: '/images/categories/home-decor.jpg',
+    id: 'mini-moulds',
+    name: 'Mini Moulds',
+    primaryImage: '/images/categories/mini-moulds.jpg',
     fallbackImage: '/images/box-2.jpeg',
-    alt: 'Sacred Home Decor Collection',
-    tagline: 'Transform Your Living Space with Sacred Opulence',
-    description: 'Illuminated calligraphy accents, architectural Islamic artwork, and bespoke luxury interior decor.',
+    alt: 'Mini Moulds Collection',
+    tagline: 'Precision-Crafted Mini Moulds for Bespoke Artistry',
+    description: 'Intricate artisan mini moulds designed for delicate calligraphy casts, resin crafts, and luxury miniatures.',
   },
   {
     id: 'arts-crafts',
@@ -86,8 +86,20 @@ function matchesCategory(productCategory: string, selectedId: string): boolean {
     case 'watches':
       return pCat === 'watches' || pCat.includes('watch') || pCat.includes('clock');
 
+    case 'mini-moulds':
     case 'home-decor': {
-      if (pCat === 'home decor' || pCat === 'homedecor' || pCat.includes('decor')) return true;
+      if (
+        pCat === 'mini moulds' ||
+        pCat === 'minimoulds' ||
+        pCat === 'mini-moulds' ||
+        pCat.includes('mould') ||
+        pCat.includes('mold') ||
+        pCat === 'home decor' ||
+        pCat === 'homedecor' ||
+        pCat.includes('decor')
+      ) {
+        return true;
+      }
       const legacyDecor = ['lighting', 'wall decals', 'ceramics'];
       return legacyDecor.some((c) => pCat.includes(c));
     }
@@ -120,7 +132,8 @@ function CategoryCircleCard({
   showNewBadge?: boolean;
   onClick: () => void;
 }) {
-  const [imgSrc, setImgSrc] = useState(cat.primaryImage);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imgSrc = failedSrc === cat.primaryImage ? cat.fallbackImage : cat.primaryImage;
 
   return (
     <button
@@ -152,8 +165,8 @@ function CategoryCircleCard({
             sizes="(max-width: 640px) 80px, (max-width: 768px) 96px, 112px"
             className="object-cover transition-transform duration-700 ease-out group-hover:scale-110"
             onError={() => {
-              if (imgSrc !== cat.fallbackImage) {
-                setImgSrc(cat.fallbackImage);
+              if (failedSrc !== cat.primaryImage) {
+                setFailedSrc(cat.primaryImage);
               }
             }}
           />
@@ -174,9 +187,11 @@ function CategoryCircleCard({
 export default function ShopClient({
   initialProducts,
   initialShowHomeDecorNewBadge = true,
+  initialMiniMouldsCoverImage = '/images/categories/mini-moulds.jpg',
 }: {
   initialProducts: Product[];
   initialShowHomeDecorNewBadge?: boolean;
+  initialMiniMouldsCoverImage?: string;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -185,8 +200,10 @@ export default function ShopClient({
   const urlCategory = searchParams.get('category');
   const initialSelectedId = useMemo(() => {
     if (!urlCategory) return 'all';
+    const lower = urlCategory.toLowerCase();
+    if (lower === 'home-decor' || lower === 'home decor') return 'mini-moulds';
     const found = CATEGORIES.find(
-      (c) => c.id === urlCategory.toLowerCase() || c.name.toLowerCase() === urlCategory.toLowerCase()
+      (c) => c.id === lower || c.name.toLowerCase() === lower
     );
     return found ? found.id : 'all';
   }, [urlCategory]);
@@ -195,15 +212,26 @@ export default function ShopClient({
   // Maintain stable order during visit without flickering
   const [products] = useState<Product[]>(initialProducts);
   const [showHomeDecorNewBadge, setShowHomeDecorNewBadge] = useState<boolean>(initialShowHomeDecorNewBadge);
+  const [miniMouldsCoverImage, setMiniMouldsCoverImage] = useState<string>(initialMiniMouldsCoverImage);
+  const [failedBannerSrc, setFailedBannerSrc] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch('/api/settings?key=homeDecorNewBadgeEnabled', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (data.value === 'true' || data.value === 'false') {
-          setShowHomeDecorNewBadge(data.value === 'true');
+    Promise.all([
+      fetch('/api/settings?key=homeDecorNewBadgeEnabled', { cache: 'no-store' }).then((res) =>
+        res.ok ? res.json() : null
+      ),
+      fetch('/api/settings?key=miniMouldsCoverImage', { cache: 'no-store' }).then((res) =>
+        res.ok ? res.json() : null
+      ),
+    ])
+      .then(([badgeData, coverData]) => {
+        if (!active) return;
+        if (badgeData && (badgeData.value === 'true' || badgeData.value === 'false')) {
+          setShowHomeDecorNewBadge(badgeData.value === 'true');
+        }
+        if (coverData && typeof coverData.value === 'string' && coverData.value.trim().length > 0) {
+          setMiniMouldsCoverImage(coverData.value.trim());
         }
       })
       .catch(() => {});
@@ -211,6 +239,16 @@ export default function ShopClient({
       active = false;
     };
   }, []);
+
+  const categories = useMemo(
+    () =>
+      CATEGORIES.map((cat) =>
+        cat.id === 'mini-moulds' && miniMouldsCoverImage
+          ? { ...cat, primaryImage: miniMouldsCoverImage }
+          : cat
+      ),
+    [miniMouldsCoverImage]
+  );
 
   const handleCategoryClick = (catId: string) => {
     // If clicking currently active category, toggle back to 'all'
@@ -229,7 +267,11 @@ export default function ShopClient({
     return products.filter((p) => matchesCategory(p.category, selectedCategory));
   }, [products, selectedCategory]);
 
-  const activeCategoryObj = CATEGORIES.find((c) => c.id === selectedCategory) || CATEGORIES[0];
+  const activeCategoryObj = categories.find((c) => c.id === selectedCategory) || categories[0];
+  const bannerImgSrc =
+    failedBannerSrc === activeCategoryObj.primaryImage
+      ? activeCategoryObj.fallbackImage
+      : activeCategoryObj.primaryImage;
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-6 md:py-10 space-y-12 md:space-y-16">
@@ -247,12 +289,12 @@ export default function ShopClient({
         {/* Circular Categories Row */}
         <div className="relative">
           <div className="flex items-center justify-start md:justify-center gap-5 sm:gap-8 md:gap-10 overflow-x-auto no-scrollbar py-6 px-4 -mx-6 md:mx-0 snap-x">
-            {CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <CategoryCircleCard
                 key={cat.id}
                 cat={cat}
                 isSelected={selectedCategory === cat.id}
-                showNewBadge={cat.id === 'home-decor' && showHomeDecorNewBadge}
+                showNewBadge={cat.id === 'mini-moulds' && showHomeDecorNewBadge}
                 onClick={() => handleCategoryClick(cat.id)}
               />
             ))}
@@ -266,12 +308,17 @@ export default function ShopClient({
         <div className="relative rounded-[2rem] md:rounded-[2.5rem] overflow-hidden border border-gold/30 shadow-2xl bg-black">
           <div className="relative h-60 sm:h-72 md:h-80 w-full overflow-hidden">
             <Image
-              src={activeCategoryObj.primaryImage}
+              src={bannerImgSrc}
               alt={activeCategoryObj.alt}
               fill
               priority
               sizes="(max-width: 1280px) 100vw, 1280px"
               className="object-cover object-center filter brightness-[0.6] contrast-[1.1] transition-transform duration-1000 ease-out hover:scale-105"
+              onError={() => {
+                if (failedBannerSrc !== activeCategoryObj.primaryImage) {
+                  setFailedBannerSrc(activeCategoryObj.primaryImage);
+                }
+              }}
             />
             {/* Atmospheric Multi-layer Gradient Vignette */}
             <div className="absolute inset-0 bg-gradient-to-r from-black/95 via-black/70 to-black/30" />
@@ -285,7 +332,7 @@ export default function ShopClient({
                   <Sparkles className="w-3 h-3 text-gold" />
                   {selectedCategory === 'all' ? 'FLAGSHIP GALLERY' : 'CURATED COLLECTION'}
                 </span>
-                {selectedCategory === 'home-decor' && showHomeDecorNewBadge && (
+                {selectedCategory === 'mini-moulds' && showHomeDecorNewBadge && (
                   <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-gradient-to-r from-[#d4af37] via-[#f5e396] to-[#b38728] text-black text-[9px] sm:text-[10px] font-black tracking-[0.2em] uppercase shadow-lg">
                     NEW
                   </span>
